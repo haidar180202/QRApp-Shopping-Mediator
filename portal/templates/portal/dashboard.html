@@ -1,0 +1,43 @@
+{% extends 'portal/base.html' %}
+{% block title %}QRIS saya · Portal QRIS{% endblock %}
+{% block content %}
+<section class="page-heading" aria-labelledby="page-title">
+  <div>
+    <p class="eyebrow">Ruang merchant</p>
+    <h1 id="page-title">QRIS saya</h1>
+    <p class="intro-copy">QRIS aktif yang diizinkan untuk akunmu. Pilih gambar untuk membuka ukuran penuh.</p>
+  </div>
+  {% if user.is_staff %}<a class="button button-primary" href="{% url 'admin:portal_qrcode_add' %}">Kelola QRIS di admin <span aria-hidden="true">↗</span></a>{% endif %}
+</section>
+<aside class="notice payment-notice" aria-label="Catatan pembayaran">
+  <strong>Belum ada konfirmasi pembayaran di portal ini.</strong>
+  <span>Pastikan nama merchant sesuai sebelum membayar. Periksa pembayaran masuk melalui aplikasi penyedia QRIS.</span>
+</aside>
+<div class="qris-grid">
+  {% for qr in qr_codes %}
+    <article class="qris-card" aria-labelledby="merchant-{{ qr.pk }}">
+      <div class="card-heading">
+        <span class="eyebrow">QRIS merchant</span>
+        <span class="access-badge">Akses diberikan</span>
+      </div>
+      <h2 id="merchant-{{ qr.pk }}">{{ qr.merchant_name }}</h2>
+      {% if qr.nmid %}<p class="merchant-id">NMID <span>{{ qr.nmid }}</span></p>{% else %}<p class="merchant-id">NMID belum diisi admin</p>{% endif %}
+      <a class="qr-image-link" href="{% url 'portal:qris_image' qr.pk %}" target="_blank" rel="noopener" aria-label="Buka QRIS {{ qr.merchant_name }} ukuran penuh di tab baru">
+        <img class="qr-image" src="{% url 'portal:qris_image' qr.pk %}" alt="QRIS pembayaran {{ qr.merchant_name }}" loading="lazy">
+      </a>
+      <div class="card-footer">
+        <span>Gambar asli dari admin</span>
+        <a href="{% url 'portal:qris_image' qr.pk %}" target="_blank" rel="noopener" aria-label="Buka ukuran penuh QRIS {{ qr.merchant_name }} di tab baru">Ukuran penuh <span aria-hidden="true">↗</span></a>
+      </div>
+    </article>
+  {% empty %}
+    <section class="empty-state" aria-labelledby="empty-title">
+      <span class="empty-mark" aria-hidden="true">Q</span>
+      <p class="eyebrow">Akses belum tersedia</p>
+      <h2 id="empty-title">Belum ada QRIS untuk akunmu</h2>
+      <p>Hubungi admin untuk mendapatkan akses QRIS merchant. QRIS akan muncul di sini setelah izin diberikan.</p>
+      {% if user.is_staff %}<a class="button button-primary" href="{% url 'admin:portal_qrcode_changelist' %}">Buka pengelolaan QRIS</a>{% endif %}
+    </section>
+  {% endfor %}
+</div>
+{% endblock %}

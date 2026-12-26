@@ -1,0 +1,39 @@
+{% load static %}
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}Portal QRIS{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'portal/app.css' %}">
+</head>
+<body>
+  <a class="skip-link" href="#main">Langsung ke konten</a>
+  <header class="site-header">
+    <a class="brand" href="{% url 'portal:dashboard' %}" aria-label="Portal QRIS, beranda">
+      <span class="brand-mark" aria-hidden="true">Q</span>
+      <span>Portal QRIS<span class="brand-caption">Akses merchant</span></span>
+    </a>
+    {% if user.is_authenticated %}
+      <nav class="account-nav" aria-label="Akun">
+        <span class="account-name">{{ user.get_username }}</span>
+        {% if user.is_staff %}<a href="{% url 'admin:index' %}">Panel admin</a>{% endif %}
+        <form method="post" action="{% url 'logout' %}">
+          {% csrf_token %}
+          <button class="button button-quiet" type="submit">Keluar</button>
+        </form>
+      </nav>
+    {% else %}
+      <span class="header-note">Akses terkelola, bukan pendaftaran publik</span>
+    {% endif %}
+  </header>
+  <main id="main" class="page-shell" tabindex="-1">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="site-footer">
+    <span>Portal internal merchant</span>
+    <span>Akun dan izin dikelola admin.</span>
+  </footer>
+</body>
+</html>

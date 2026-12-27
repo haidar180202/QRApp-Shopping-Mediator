@@ -1,20 +1,23 @@
 {% extends 'portal/base.html' %}
 {% block title %}Masuk · Portal QRIS{% endblock %}
+{% block body_class %}login-page{% endblock %}
 {% block content %}
 <section class="login-layout" aria-labelledby="login-title">
   <div class="login-intro">
-    <p class="eyebrow">Satu tempat untuk QRIS merchant</p>
-    <h1 id="login-title">QRIS yang tepat.<br>Akses yang terjaga.</h1>
-    <p class="intro-copy">Masuk untuk melihat QRIS yang sudah diberikan admin ke akunmu. Tidak ada akses ke merchant lain tanpa izin.</p>
-    <div class="access-note">
-      <span class="note-line" aria-hidden="true"></span>
-      <p>Belum punya akun?<br><strong>Hubungi admin untuk didaftarkan.</strong></p>
-    </div>
+    <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>Workspace untuk merchant</p>
+    <h1 id="login-title">QRIS merchant.<br>Lebih tertata.<br><span>Lebih mudah diakses.</span></h1>
+    <p class="intro-copy">Satu tempat untuk QRIS yang dibagikan ke akunmu. Masuk, temukan merchant, lalu buka gambar aslinya.</p>
+    <ul class="login-benefits" aria-label="Tentang portal">
+      <li><span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="#icon-lock"/></svg></span><div><strong>Akses sesuai izin</strong><span>Hanya QRIS yang dipasangkan admin ke akunmu.</span></div></li>
+      <li><span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="#icon-qr"/></svg></span><div><strong>Gambar asli, tanpa perubahan</strong><span>Buka ukuran penuh saat diperlukan.</span></div></li>
+    </ul>
+    <p class="intro-caption">Dibuat untuk pengelolaan internal. Bukan layanan konfirmasi pembayaran.</p>
   </div>
   <div class="login-card">
-    <p class="eyebrow">Selamat datang</p>
-    <h2>Masuk ke akunmu</h2>
-    <p class="muted">Gunakan username dan password dari admin.</p>
+    <span class="login-card-icon"><svg class="icon" aria-hidden="true"><use href="#icon-lock"/></svg></span>
+    <p class="eyebrow">Selamat datang kembali</p>
+    <h2>Masuk ke portal</h2>
+    <p class="muted">Gunakan akun yang sudah didaftarkan admin.</p>
     {% if form.errors %}
       <div class="alert" id="login-errors" role="alert">Username atau password tidak sesuai, atau akun belum aktif. Hubungi admin bila perlu bantuan.</div>
     {% elif next %}
@@ -23,13 +26,14 @@
     <form method="post" class="login-form"{% if form.errors %} aria-describedby="login-errors"{% endif %}>
       {% csrf_token %}
       <label for="id_username">Username</label>
-      <input id="id_username" name="username" type="text" value="{{ form.username.value|default_if_none:'' }}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="150" required autofocus{% if form.errors %} aria-invalid="true"{% endif %}>
+      <input id="id_username" name="username" type="text" value="{{ form.username.value|default_if_none:'' }}" placeholder="Masukkan username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="150" required{% if form.errors %} aria-invalid="true" aria-describedby="login-errors"{% endif %}>
       <label for="id_password">Password</label>
-      <input id="id_password" name="password" type="password" autocomplete="current-password" required{% if form.errors %} aria-invalid="true"{% endif %}>
+      <input id="id_password" name="password" type="password" placeholder="Masukkan password" autocomplete="current-password" required{% if form.errors %} aria-invalid="true" aria-describedby="login-errors"{% endif %}>
       {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-      <button class="button button-primary" type="submit">Masuk ke portal <span aria-hidden="true">↗</span></button>
+      <button class="button button-primary" type="submit">Masuk ke portal<svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
     </form>
-    <p class="form-footnote">Lupa password? Minta admin mengatur ulang password akunmu.</p>
+    <div class="login-help"><strong>Belum punya akun atau lupa password?</strong><p>Hubungi admin untuk pendaftaran dan bantuan akses.</p></div>
+    <p class="form-footnote"><svg class="icon" aria-hidden="true"><use href="#icon-lock"/></svg>Tidak ada pendaftaran publik.</p>
   </div>
 </section>
 {% endblock %}

@@ -3,7 +3,7 @@ from django.contrib import admin
 from django.urls import reverse
 from django.utils.html import format_html
 
-from .models import QRCode
+from .models import ListenerDevice, NotificationEvent, QRCode, WhatsAppDelivery
 
 
 class QRCodeAdminForm(forms.ModelForm):
@@ -31,6 +31,53 @@ class QRCodeAdmin(admin.ModelAdmin):
             '<a href="{}" target="_blank" rel="noopener">Buka gambar QRIS</a>',
             reverse("portal:qris_image", args=[obj.pk]),
         )
+
+
+@admin.register(ListenerDevice)
+class ListenerDeviceAdmin(admin.ModelAdmin):
+    list_display = ("device_id", "qr_code", "package_name", "is_active")
+    list_filter = ("is_active",)
+    search_fields = ("device_id", "qr_code__merchant_name")
+    readonly_fields = ("created_at",)
+
+    def get_readonly_fields(self, request, obj=None):
+        # Revoke and register a new device instead of silently remapping its event history.
+        return self.readonly_fields + (("device_id", "qr_code", "package_name") if obj else ())
+
+
+@admin.register(NotificationEvent)
+class NotificationEventAdmin(admin.ModelAdmin):
+    list_display = ("event_id", "qr_code", "device", "kind", "received_at")
+    list_filter = ("kind",)
+    search_fields = ("event_id", "device__device_id")
+    readonly_fields = tuple(field.name for field in NotificationEvent._meta.fields)
+    actions = None
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(WhatsAppDelivery)
+class WhatsAppDeliveryAdmin(admin.ModelAdmin):
+    list_display = ("id", "event", "status", "attempt_count", "last_error", "sent_at")
+    list_filter = ("status",)
+    readonly_fields = tuple(field.name for field in WhatsAppDelivery._meta.fields)
+    actions = None
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 admin.site.site_header = "Pengelolaan akses QRIS"

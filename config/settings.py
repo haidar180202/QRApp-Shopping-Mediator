@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -104,3 +105,21 @@ X_FRAME_OPTIONS = "DENY"
 # Set only when a trusted proxy strips client-supplied forwarding headers.
 if os.environ.get("DJANGO_TRUST_PROXY") == "1":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+try:
+    INGEST_DEVICE_SECRETS = json.loads(os.environ.get("INGEST_DEVICE_SECRETS", "{}"))
+except (ValueError, TypeError):
+    raise ImproperlyConfigured("INGEST_DEVICE_SECRETS must be a JSON object; values hidden.") from None
+if not isinstance(INGEST_DEVICE_SECRETS, dict) or any(
+    not isinstance(key, str) or not isinstance(value, str) or len(value) < 32
+    for key, value in INGEST_DEVICE_SECRETS.items()
+):
+    raise ImproperlyConfigured("Each device needs a secret of at least 32 characters; values hidden.")
+if len(set(INGEST_DEVICE_SECRETS.values())) != len(INGEST_DEVICE_SECRETS):
+    raise ImproperlyConfigured("Device secrets must be distinct; values hidden.")
+
+WAHA_BASE_URL = os.environ.get("WAHA_BASE_URL", "http://127.0.0.1:3000")
+WAHA_API_KEY = os.environ.get("WAHA_API_KEY", "")
+WAHA_SESSION = os.environ.get("WAHA_SESSION", "default")
+WAHA_GROUP_JID = os.environ.get("WAHA_GROUP_JID", "")
+WAHA_PIC_JID = os.environ.get("WAHA_PIC_JID", "")

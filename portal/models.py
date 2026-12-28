@@ -4,7 +4,9 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
 from django.db import models
+from django.utils import timezone
 from PIL import Image, UnidentifiedImageError
 
 
@@ -76,3 +78,90 @@ class QRCode(models.Model):
 
     def __str__(self):
         return self.merchant_name
+
+
+class ListenerDevice(models.Model):
+    device_id = models.CharField(
+        max_length=64, unique=True,
+        validators=[RegexValidator(r"\A[a-zA-Z0-9_-]{1,64}\Z")],
+    )
+    qr_code = models.ForeignKey(QRCode, on_delete=models.PROTECT)
+    package_name = models.CharField(
+        max_length=128,
+        validators=[RegexValidator(r"\A[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+\Z")],
+        help_text="Package aplikasi merchant yang sudah dikonfirmasi pada HP, bukan aplikasi pembeli.",
+    )
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.device_id
+
+
+class IngestNonce(models.Model):
+    device = models.ForeignKey(ListenerDevice, on_delete=models.CASCADE)
+    nonce = models.UUIDField()
+    expires_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("device", "nonce"), name="unique_device_nonce")]
+
+
+class NotificationEvent(models.Model):
+    class Kind(models.TextChoices):
+        NEEDS_REVIEW = "NEEDS_REVIEW", "Perlu review, belum terverifikasi"
+        SIMULATION = "SIMULATION", "TES, bukan pembayaran"
+
+    device = models.ForeignKey(ListenerDevice, null=True, blank=True, on_delete=models.PROTECT)
+    qr_code = models.ForeignKey(QRCode, on_delete=models.PROTECT)
+    event_id = models.UUIDField(default=uuid4)
+    kind = models.CharField(max_length=16, choices=Kind, default=Kind.NEEDS_REVIEW)
+    package_name = models.CharField(max_length=128, blank=True)
+    raw_title = models.CharField(max_length=256, blank=True)
+    raw_text = models.TextField(max_length=2048, blank=True)
+    payload_hash = models.CharField(max_length=64, blank=True)
+    amount_idr = models.PositiveBigIntegerField(null=True, blank=True)
+    posted_at = models.DateTimeField(default=timezone.now)
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-received_at",)
+        constraints = [
+            models.UniqueConstraint(fields=("device", "event_id"), name="unique_device_event"),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(kind="NEEDS_REVIEW", device__isnull=False, amount_idr__isnull=True)
+                    | models.Q(kind="SIMULATION", device__isnull=True, amount_idr__isnull=False, amount_idr__gt=0)
+                ),
+                name="notification_kind_matches_source",
+            ),
+        ]
+
+    def __str__(self):
+        return str(self.event_id)
+
+
+class WhatsAppDelivery(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Menunggu"
+        SENDING = "SENDING", "Sedang dikirim"
+        MOCKED = "MOCKED", "TES lokal, tidak dikirim"
+        SENT = "SENT", "Diterima sender, bukan bukti pembayaran"
+        FAILED = "FAILED", "Gagal"
+        UNKNOWN = "UNKNOWN", "Hasil tidak pasti, periksa manual"
+
+    event = models.OneToOneField(NotificationEvent, on_delete=models.PROTECT, related_name="delivery")
+    status = models.CharField(max_length=10, choices=Status, default=Status.PENDING, db_index=True)
+    attempt_count = models.PositiveSmallIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(default=timezone.now)
+    claimed_at = models.DateTimeField(null=True, blank=True)
+    group_jid = models.CharField(max_length=128, blank=True)
+    pic_jid = models.CharField(max_length=32, blank=True)
+    session = models.CharField(max_length=64, blank=True)
+    provider_message_id = models.CharField(max_length=512, blank=True)
+    last_error = models.CharField(max_length=64, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.pk}: {self.status}"

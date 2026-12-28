@@ -1,0 +1,31 @@
+{% extends 'portal/base.html' %}
+{% load static %}
+{% block title %}{% if is_history %}Riwayat{% else %}Notifikasi{% endif %} · Portal QRIS{% endblock %}
+{% block content %}
+<div class="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><span>{% if is_history %}Riwayat{% else %}Notifikasi{% endif %}</span></div>
+<section class="page-heading" aria-labelledby="page-title">
+  <div><p class="eyebrow">Catatan merchant</p><h1 id="page-title">{% if is_history %}Riwayat{% else %}Notifikasi{% endif %}<span class="heading-dot" aria-hidden="true">.</span></h1><p class="intro-copy">{% if is_history %}Telusuri event sejak listener aktif, sesuai akses merchant akunmu.{% else %}20 event terbaru yang tersedia untuk akunmu.{% endif %}</p></div>
+  {% if not is_history %}<div class="refresh-controls"><a class="button button-quiet" href="{% url 'portal:notifications' %}">Perbarui</a><label class="refresh-option"><input id="auto-refresh" type="checkbox"> Otomatis tiap 15 detik</label></div>{% endif %}
+</section>
+<aside class="notice payment-notice" aria-label="Batas data"><svg class="icon" aria-hidden="true"><use href="#icon-info"/></svg><div><strong>Catatan notifikasi, bukan bukti pembayaran resmi.</strong><p>Event DANA belum diparse atau diverifikasi. Riwayat ini tidak mengambil transaksi lama dari aplikasi DANA. Event TES selalu diberi label terpisah.</p></div></aside>
+{% if is_history %}
+  <form method="get" class="event-filters" aria-label="Filter riwayat">
+    {% if filter_form.errors %}<div class="alert filter-errors" role="alert"><strong>Filter belum valid.</strong>{{ filter_form.non_field_errors }}{% for field in filter_form %}{% for error in field.errors %}<p>{{ field.label }}: {{ error }}</p>{% endfor %}{% endfor %}</div>{% endif %}
+    {% for field in filter_form.visible_fields %}<div><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>{% endfor %}
+    <div class="filter-actions"><button class="button button-primary" type="submit">Terapkan</button><a class="button button-quiet" href="{% url 'portal:history' %}">Reset</a></div>
+  </form>
+{% else %}
+  <p id="refresh-status" class="refresh-status" role="status" aria-live="polite">Pembaruan otomatis nonaktif. Aktifkan jika diperlukan.</p>
+{% endif %}
+<section id="event-list" class="event-list" aria-label="Daftar event"{% if not is_history %} data-refresh-url="{% url 'portal:notifications' %}?fragment=1"{% endif %}>
+  {% include 'portal/_event_list.html' %}
+</section>
+{% if is_history and page_obj.paginator.num_pages > 1 %}
+  <nav class="pagination" aria-label="Halaman riwayat">
+    {% if page_obj.has_previous %}<a class="button button-quiet" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Sebelumnya</a>{% endif %}
+    <span>Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a class="button button-quiet" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Berikutnya</a>{% endif %}
+  </nav>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if not is_history %}<script src="{% static 'portal/events.js' %}" defer></script>{% endif %}{% endblock %}

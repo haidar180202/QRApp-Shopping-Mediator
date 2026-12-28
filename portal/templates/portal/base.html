@@ -26,7 +26,11 @@
       </a>
       {% if user.is_authenticated %}
         <nav class="account-nav" aria-label="Akun">
-          <a class="nav-link nav-current" href="{% url 'portal:dashboard' %}" aria-current="page">QRIS saya</a>
+          <div class="workspace-nav">
+            <a class="nav-link{% if request.resolver_match.url_name == 'dashboard' %} nav-current{% endif %}" href="{% url 'portal:dashboard' %}"{% if request.resolver_match.url_name == 'dashboard' %} aria-current="page"{% endif %}>QRIS saya</a>
+            <a class="nav-link{% if request.resolver_match.url_name == 'notifications' %} nav-current{% endif %}" href="{% url 'portal:notifications' %}"{% if request.resolver_match.url_name == 'notifications' %} aria-current="page"{% endif %}>Notifikasi</a>
+            <a class="nav-link{% if request.resolver_match.url_name == 'history' %} nav-current{% endif %}" href="{% url 'portal:history' %}"{% if request.resolver_match.url_name == 'history' %} aria-current="page"{% endif %}>Riwayat</a>
+          </div>
           {% if user.is_staff %}<a class="nav-link" href="{% url 'admin:index' %}">Panel admin</a>{% endif %}
           <div class="account-identity">
             <span class="avatar" aria-hidden="true">{{ user.get_username|first|upper }}</span>
@@ -49,5 +53,6 @@
     <span>Portal QRIS <span class="footer-divider" aria-hidden="true">/</span> Akses merchant, satu tempat.</span>
     <span>Akun dan izin dikelola admin.</span>
   </footer>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

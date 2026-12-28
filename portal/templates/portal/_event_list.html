@@ -1,0 +1,22 @@
+{% load tz %}
+{% timezone "Asia/Jakarta" %}
+{% for event in events %}
+  <article class="event-card" aria-labelledby="event-{{ event.pk }}">
+    <div class="event-heading">
+      <div><p class="eyebrow">{{ event.qr_code.merchant_name }}</p><h2 id="event-{{ event.pk }}">{% if event.kind == 'SIMULATION' %}Notifikasi simulasi{% else %}{{ event.raw_title|default:'Notifikasi merchant' }}{% endif %}</h2></div>
+      <span class="event-status{% if event.kind == 'SIMULATION' %} event-status-test{% endif %}">{% if event.kind == 'SIMULATION' %}TES · Bukan pembayaran{% else %}Perlu review{% endif %}</span>
+    </div>
+    <dl class="event-meta">
+      <div><dt>Diterima server</dt><dd><time datetime="{{ event.received_at|date:'c' }}">{{ event.received_at|date:'d M Y, H:i:s' }} WIB</time></dd></div>
+      <div><dt>Sumber</dt><dd>{{ event.package_name|default:'Simulasi lokal' }}</dd></div>
+      <div><dt>Nominal</dt><dd>{% if event.amount_idr != None %}Rp{{ event.amount_idr }} <span class="muted">(fiktif)</span>{% else %}Belum diketahui{% endif %}</dd></div>
+    </dl>
+    <details class="event-detail">
+      <summary>Lihat detail event</summary>
+      <dl><dt>Waktu notifikasi</dt><dd>{{ event.posted_at|date:'d M Y, H:i:s' }} WIB</dd><dt>Referensi event</dt><dd class="event-reference">{{ event.event_id }}</dd><dt>Isi notifikasi</dt><dd class="event-text">{% if event.kind == 'SIMULATION' %}Event TES dibuat melalui simulator. Bukan transaksi atau saldo nyata.{% else %}{{ event.raw_text|default:'Tidak ada teks notifikasi.' }}{% endif %}</dd></dl>
+    </details>
+  </article>
+{% empty %}
+  <div class="empty-state"><span class="empty-mark"><svg class="icon" aria-hidden="true"><use href="#icon-info"/></svg></span><h2>Belum ada event yang sesuai</h2><p>Event akan tampil setelah listener mengirim notifikasi atau simulasi dibuat untuk merchant yang dapat kamu akses.</p></div>
+{% endfor %}
+{% endtimezone %}

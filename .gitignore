@@ -9,3 +9,11 @@ private_uploads/
 staticfiles/
 *.log
 .coverage
+.tools/
+.local-tls/
+android-listener/.gradle/
+android-listener/**/build/
+android-listener/local.properties
+*.apk
+*.jks
+*.keystore

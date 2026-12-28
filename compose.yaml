@@ -1,0 +1,17 @@
+services:
+  waha:
+    image: devlikeapro/waha:latest-2026.11.1@sha256:10269d02a020472ca6ed6d58a3a7c3a67cae6a551bb45ebdfe3492077121feaf
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      WAHA_API_KEY: "${WAHA_API_KEY:?Set WAHA_API_KEY locally, at least 32 characters}"
+      WAHA_DASHBOARD_USERNAME: "operator"
+      WAHA_DASHBOARD_PASSWORD: "${WAHA_DASHBOARD_PASSWORD:?Set a distinct dashboard password locally}"
+      WHATSAPP_SWAGGER_ENABLED: "false"
+      WHATSAPP_DEFAULT_ENGINE: "NOWEB"
+    volumes:
+      - waha_sessions:/app/.sessions
+    restart: "no"
+
+volumes:
+  waha_sessions:

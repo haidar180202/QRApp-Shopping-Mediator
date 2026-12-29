@@ -2,7 +2,7 @@
 
 Web internal untuk akun dan akses QRIS merchant. Admin membuat akun, mengunggah gambar QRIS asli, dan memilih user yang boleh melihatnya. User biasa hanya bisa login dan melihat QRIS yang diizinkan. Tidak ada register publik.
 
-**Backend notifikasi dan simulator WhatsApp tersedia; pembayaran DANA belum otomatis diteruskan.** Ingress menyimpan notifikasi sebagai `NEEDS_REVIEW`. Worker default memakai mock tanpa jaringan; konektor WAHA hanya mengirim event simulasi berlabel TES jika diaktifkan secara eksplisit. Android listener/APK, parser DANA terverifikasi, dan rekap harian belum dibuat. QRIS bukan kredensial login dan gambar QRIS bukan bukti pembayaran.
+**Tahap lokal: listener Android dan halaman Notifikasi/Riwayat, tanpa WhatsApp otomatis.** Source Android berada di `android-listener/`; build APK dijalankan manual lewat GitHub Actions agar SDK/cache tidak memenuhi laptop. Ingress menyimpan event sebagai `NEEDS_REVIEW`. Halaman `/notifications/` dan `/history/` mengikuti izin merchant akun. Parser pembayaran DANA terverifikasi, impor history lama, rekap harian, dan deployment VPS belum tersedia. Konektor WAHA lama tetap hanya simulasi dan tidak diaktifkan oleh listener. QRIS/notifikasi bukan bukti pembayaran resmi.
 
 ## Jalankan lokal
 
@@ -78,6 +78,44 @@ Tes memakai database dan direktori unggahan sementara. Cakupan: akses portal, HM
 8. Backup database dan unggahan secara konsisten; jaga izin file dan akses backup. SQLite dibatasi satu instance kecil, bukan deployment beberapa replica. Pindah PostgreSQL saat perlu penulisan bersamaan/skalabilitas dan tentukan retensi data sebelum menambah listener.
 
 Tidak ada kredensial nyata, QRIS contoh, transaksi, atau nomor WhatsApp yang ditanam ke source code.
+
+## APK dan Notifikasi/Riwayat lokal
+
+Source dan petunjuk APK: [android-listener/README.md](android-listener/README.md). APK pengujian dipublikasikan terpisah sebagai asset GitHub prerelease setelah build lulus; bukan binary di history Git. Jangan menganggap file APK ada bila workflow masih berjalan/gagal. Minimal Android 8; uji fisik tetap diperlukan.
+
+Web:
+- `/notifications/`: 20 event terbaru milik merchant berizin; refresh manual atau opt-in tiap 15 detik saat tab terlihat. Detail terbuka/fokus membaca menunda pergantian daftar. Bukan notifikasi push OS/browser.
+- `/history/`: event sejak listener aktif, filter merchant, jenis, tanggal diterima Asia/Jakarta, pagination 25. Tidak menarik transaksi lama dari DANA atau menjumlahkan nominal sebagai pendapatan.
+- User biasa hanya melihat event QRIS aktif yang dipasangkan ke akun. Admin lintas merchant memerlukan status staff dan izin `view_notificationevent`; izin gambar QRIS tidak cukup. Pencabutan berlaku pada request berikutnya; data yang sudah dilihat tidak bisa ditarik dari ingatan/screenshot.
+- Event `NEEDS_REVIEW` berarti belum terverifikasi; nominal tidak diparse ditampilkan belum diketahui. Simulasi selalu TES. Teks tampil sebagai teks escaped, bukan HTML.
+
+### Hubungkan HP dan laptop pada satu Wi-Fi
+
+`127.0.0.1` pada HP adalah HP, bukan laptop. Pakai IP privat laptop yang dapat dijangkau dari Wi-Fi. Pada Windows/WSL, cari IPv4 adaptor Wi-Fi Windows melalui `ipconfig`; IP subnet WSL biasanya bukan alamat yang langsung dijangkau HP. Catat `IP_LAPTOP` yang benar, misalnya `192.168.1.20` (contoh, ganti sendiri).
+
+Dari virtual environment dan environment Django lokal yang aktif:
+
+```bash
+python manage.py init_listener_tls --ip 192.168.1.20
+```
+
+Command memakai OpenSSL lokal untuk membuat `.local-tls/` privat berisi CA/server sertifikat uji 30 hari, SAN IP yang dipilih, dan private key. Tidak membuka port/mengubah firewall. Folder yang sudah ada tidak ditimpa. Bandingkan SHA-256 CA yang dicetak command dengan aplikasi saat impor. Salin **hanya `ca.crt`** secara privat ke HP, jangan folder lengkap atau file `.key`. Jangan upload CA/key/secret ke release.
+
+Jalankan ingress terpisah dari web:
+
+```bash
+export DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.20
+# INGEST_DEVICE_SECRETS harus berisi secret tetap yang cocok dengan APK dan perangkat admin.
+python manage.py run_listener_https --bind 0.0.0.0 --port 8443 --cert .local-tls/server.crt --key .local-tls/server.key
+```
+
+Server ini **khusus uji**, hanya path `/api/v1/ingest/notifications` dilayani. `/admin/`, login, QRIS, Notifikasi/Riwayat pada port 8443 selalu 404. Buka web/admin tetap dari `http://127.0.0.1:8000` di laptop memakai `runserver` terpisah; kedua proses harus memakai database dan mapping secret konsisten. Jangan memakai server stdlib uji untuk production.
+
+Di APK: `https://192.168.1.20:8443`, device ID yang didaftarkan admin, package sumber yang sudah diverifikasi, serta secret yang sama. Impor `ca.crt`, cocokkan fingerprint, simpan, beri izin notifikasi sendiri, lalu mulai. Tidak perlu memasang CA ke trust global Android dan jangan mematikan verifikasi TLS. Alamat server pada sertifikat harus sama dengan URL APK.
+
+**Windows/WSL:** satu Wi-Fi belum menjamin port WSL tersedia. Mirrored networking atau forwarding Windows mungkin diperlukan tergantung pengaturan WSL. Jika port tidak terjangkau, periksa dokumentasi WSL dan firewall bersama operator. Jangan otomatis mengubah `netsh portproxy`, firewall, router, atau membuka port WAN. Jika operator membuka akses, batasi ke profil jaringan privat, port TCP 8443, dan IP HP/subnet Wi-Fi yang dipercaya; panel admin/WAHA tidak ikut dibuka. Client isolation pada router dapat memblokir HP ke laptop. Laptop dan dua proses backend harus hidup.
+
+Untuk ganti IP/sertifikat: hentikan listener, selesaikan antrean sebelum perubahan endpoint, siapkan CA baru secara sadar, lalu impor ulang untuk alamat baru. Jangan menimpa kunci uji lama diam-diam. Tidak ada VPS/tunnel publik pada tahap ini.
 
 ## Uji notifikasi tanpa WhatsApp
 
@@ -196,6 +234,6 @@ Dokumentasi kontrak: [send messages](https://waha.devlike.pro/docs/how-to/send-m
 1. Verifikasi QRIS tersebut benar-benar dibayar ke merchant DANA Bisnis yang terpasang di HP dan notifikasinya aktif. Hak akses QRIS web tidak membuktikan kepemilikan akun merchant.
 2. Siapkan nomor bot dan grup tes. Test sender menggunakan simulasi di atas, bukan menganggap scan QRIS menghasilkan event.
 3. Berikan contoh judul/teks notifikasi pembayaran yang sudah disamarkan; konfirmasi package aktual. Parser nyata belum aktif sampai format masuk, promo, dan transfer keluar dapat dibedakan.
-4. Bangun APK Android terpisah dengan izin `NotificationListenerService`, allowlist sumber, ID event stabil, dan antrean lokal. Java/Gradle/SDK belum disiapkan pada milestone ini.
+4. Gunakan project/APK pada `android-listener/` dengan izin `NotificationListenerService`, allowlist sumber, ID event stabil, dan antrean lokal. Build dilakukan di GitHub Actions, bukan memasang SDK di laptop. Pengujian HP fisik dan parser pembayaran tetap langkah terpisah.
 5. Sediakan akses **HTTPS tepercaya** dari Android ke ingress laptop, dibatasi firewall/route ingress saja, tanpa mempublikasikan panel admin/WAHA. `127.0.0.1` pada HP menunjuk HP, bukan laptop. Jangan mematikan validasi sertifikat atau expose `runserver` ke internet.
 6. Tes pada HP dan grup berizin. Laptop, koneksi, dan worker harus hidup; pindah ke VPS dan PostgreSQL sebelum operasional berkelanjutan. Tetap label notifikasi OS sebagai belum terverifikasi; jangan auto-fulfill pesanan berdasar sinyal ini.

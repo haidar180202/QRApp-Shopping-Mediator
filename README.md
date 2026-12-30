@@ -1,60 +1,209 @@
-# Portal akses QRIS
+# QRIS Merchant Portal
 
-Web internal untuk akun dan akses QRIS merchant. Admin membuat akun, mengunggah gambar QRIS asli, dan memilih user yang boleh melihatnya. User biasa hanya bisa login dan melihat QRIS yang diizinkan. Tidak ada register publik.
+An internal portal for managing merchant QRIS access and collecting Android notification events. Administrators create accounts, upload original QRIS images, and assign merchant access. Users can view only the QRIS images and events they are authorized to access. There is no public registration.
 
-**Tahap lokal: listener Android dan halaman Notifikasi/Riwayat, tanpa WhatsApp otomatis.** Source Android berada di `android-listener/`; build APK dijalankan manual lewat GitHub Actions agar SDK/cache tidak memenuhi laptop. Ingress menyimpan event sebagai `NEEDS_REVIEW`. Halaman `/notifications/` dan `/history/` mengikuti izin merchant akun. Parser pembayaran DANA terverifikasi, impor history lama, rekap harian, dan deployment VPS belum tersedia. Konektor WAHA lama tetap hanya simulasi dan tidak diaktifkan oleh listener. QRIS/notifikasi bukan bukti pembayaran resmi.
+**Current scope: Android listener, local backend, and web Notifications/History.** Incoming notifications are stored as `NEEDS_REVIEW`, not confirmed payments. Automatic WhatsApp forwarding, a verified DANA payment parser, historical DANA imports, daily summaries, and VPS deployment are not enabled.
 
-## Jalankan lokal
+## Download the Android test APK
 
-Kebutuhan: Python 3.14 dengan modul `venv`, Django 6.1.4, Pillow 13.0.0. SQLite bawaan Python dipakai untuk satu instance awal.
+- [Download QRIS Listener v0.1.0-test](https://github.com/haidar180202/QRApp-Shopping-Mediator/releases/download/android-listener-v0.1.0-test/qris-listener-v0.1.0-test.apk)
+- [Download the SHA-256 checksum](https://github.com/haidar180202/QRApp-Shopping-Mediator/releases/download/android-listener-v0.1.0-test/qris-listener-v0.1.0-test.apk.sha256)
+- [Release notes](https://github.com/haidar180202/QRApp-Shopping-Mediator/releases/tag/android-listener-v0.1.0-test)
+- [Android installation and configuration guide](android-listener/README.md)
 
-1. Siapkan dependency:
+The APK requires **Android 8 or later (API 26)** and targets API 35. It is a test build, not a production financial application. The published build passed 66 backend tests, the Java contract self-check, and APK signature verification. Android lint reported zero errors and seven warnings. **Physical-device testing is still required.**
+
+The SDK and build cache stay on GitHub Actions runners, not in this repository or on the user's laptop. APKs are release assets rather than binaries committed to Git history. The APK contains no preconfigured backend address, device secret, or DANA account data. The interface currently uses Indonesian; this documentation is in English.
+
+## How it works
+
+1. A merchant's Android phone receives a new notification from the configured merchant application.
+2. The listener filters the selected package, stores the event locally, and sends an authenticated HTTPS request to the backend.
+3. The backend validates the device, signature, replay protection, and payload, then stores the event for review.
+4. Authorized users view events on the local web portal.
+
+The laptop is the server during local testing. After a future VPS deployment, the listener can send directly to the VPS by changing its configured HTTPS endpoint. The laptop will no longer need to act as an intermediary.
+
+**A static QRIS image does not generate scan or payment events. Notification access does not grant access to the payment application's private database or old transaction history.** Use this project for internal monitoring, not as a financial source of truth or a trigger for automatic order fulfillment.
+
+## Run the web portal locally
+
+Requirements: Python 3.14 with `venv`, Django 6.1.4, and Pillow 13.0.0. SQLite is used for the initial single-instance setup.
+
+1. Create the virtual environment and install dependencies:
    ```bash
    python3 -m venv .venv
    source .venv/bin/activate
    python -m pip install -r requirements.txt
    ```
-   Jika `ensurepip is not available`, pasang paket `python3.14-venv` melalui pengelola paket OS, lalu ulangi pembuatan virtual environment.
-2. Atur environment untuk sesi terminal ini:
+   If creation fails with `ensurepip is not available`, install the matching `python3.14-venv` package through your OS package manager and retry. An existing working virtual environment does not need to be recreated.
+2. Set the local environment in this terminal:
    ```bash
    export DJANGO_DEBUG=1
    export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
    ```
-   Aplikasi tidak membaca `.env` secara otomatis. Jangan menyimpan secret ke Git. Gunakan secret tetap di secret manager/environment layanan untuk deployment; menggantinya mengakhiri sesi login yang ada.
-3. Buat database dan akun admin:
+   Django does **not** load `.env` files automatically. Never commit secrets. Generating a new Django secret invalidates existing login sessions; use a stable, securely stored secret for repeated use and deployment.
+3. Apply migrations and create your first administrator:
    ```bash
    python manage.py migrate
    python manage.py createsuperuser
    ```
-   Username dan password admin ditentukan sendiri lewat prompt. Tidak ada akun atau password bawaan.
-4. Jalankan server lokal:
+   Choose your own credentials when prompted. There are no default accounts or passwords. Skip `createsuperuser` if you already have an administrator.
+4. Start the local web server:
    ```bash
    python manage.py runserver 127.0.0.1:8000
    ```
-   Buka `http://127.0.0.1:8000/login/` atau `http://127.0.0.1:8000/admin/`.
+   Open [Login](http://127.0.0.1:8000/login/) or [Administration](http://127.0.0.1:8000/admin/). Leave the terminal running. If the server is already running, do not start a second instance on the same port.
 
-## Daftarkan user dan pasangkan QRIS
+## Create accounts and assign QRIS access
 
-1. Login sebagai admin di `/admin/`, buka **Users/Pengguna**, lalu **Add/Tambah**. Isi username dan password. Jangan beri user biasa izin **Staff status** atau **Superuser status**.
-2. Buka **QRIS**, pilih **Tambah**. Isi nama merchant, NMID bila tersedia, dan unggah gambar QRIS asli. Hanya PNG/JPEG statis, maksimal 5 MB dan 20 megapiksel. Format file diperiksa dari konten, bukan MIME browser saja.
-3. Pilih **User yang diberi akses**, pastikan **Aktif** dicentang, lalu simpan. Satu QRIS dapat dibagikan ke beberapa user; satu user dapat memiliki beberapa QRIS.
-4. User login di `/login/`. Tanpa izin, halaman menampilkan kondisi kosong. Gambar QRIS memakai route privat `/qris/<id>/image/`, bukan public media URL.
-5. Cabut akses dengan menghapus user dari pilihan QRIS, menonaktifkan QRIS, atau menonaktifkan akun. Request berikutnya ditolak, termasuk sesi akun nonaktif yang sudah login. Admin dengan izin lihat/ubah QRIS tetap dapat membuka gambar nonaktif untuk pengelolaan.
-6. Password lupa diatur ulang melalui halaman user pada panel admin. Logout melalui tombol **Keluar**, bukan link GET.
+1. Sign in to `/admin/`, open **Users / Pengguna**, and add a username and password. Do not grant ordinary users **Staff status** or **Superuser status**.
+2. Add a QRIS record with the merchant name, optional NMID, and original image. Uploads must be static PNG or JPEG images, at most **5 MB and 20 megapixels**. File contents are validated rather than trusting the browser's MIME type.
+3. Select the permitted users under **User yang diberi akses** and enable **Aktif**. One QRIS can be assigned to multiple users; one user can access multiple QRIS records.
+4. Users sign in at `/login/`. Accounts without assignments see an empty state. Images are served through the private `/qris/<id>/image/` endpoint, not a public media URL.
+5. Revoke access by removing an assignment, disabling the QRIS record, or deactivating the account. Subsequent requests are denied, including requests from an already logged-in deactivated account. Authorized administrators can still inspect inactive QRIS images for management.
+6. Reset forgotten passwords in the admin user form. Use the **Keluar** (Log out) button; logout requires POST, not a GET link.
 
-Nama merchant dan NMID diisi admin; aplikasi belum mendekode atau membuktikan kepemilikan QRIS. Periksa kesesuaian nama penerima langsung pada aplikasi penyedia pembayaran sebelum membayar. Gambar yang sudah dilihat, disalin, atau di-screenshot tidak bisa ditarik kembali dengan pencabutan akses.
+Merchant names and NMIDs are entered by the administrator. The portal does not decode the QRIS payload or prove merchant ownership. Verify the recipient in the payment provider's application before paying. Revoking access cannot recall images or data already viewed, copied, or captured in screenshots.
 
-## Penyimpanan dan batas akses
+## Notifications and History
 
-- `db.sqlite3`: user, session, daftar QRIS, dan relasi akses.
-- `private_uploads/qris/`: gambar bernama acak, file mode `0600`, direktori `0700`. Tidak ada route publik `/media/`.
-- Template admin tidak menampilkan URL storage mentah. Preview memakai endpoint berotorisasi yang sama.
-- Halaman QRIS dan respons gambar memakai `Cache-Control: private, no-store`. Memanipulasi ID objek lain tetap memerlukan izin; akses tanpa izin menghasilkan 404.
-- Penggantian/penghapusan data QRIS tidak otomatis menghapus file lama. File tetap privat; bersihkan file yatim hanya setelah backup dan verifikasi referensi database. Tidak ada penghapusan otomatis untuk menghindari kehilangan file saat transaksi gagal.
+- `/notifications/`: the latest 20 authorized events. Refresh manually or enable the optional 15-second refresh while the tab is visible. Open event details or keyboard focus inside the list pause replacement. This is not browser or OS push notification delivery.
+- `/history/`: recorded events since collection began, with merchant, event-kind, and received-date filters, plus 25 events per page. Dates use `Asia/Jakarta`.
+- Ordinary users see only events belonging to active QRIS records assigned to them. Cross-merchant event access requires staff status and `portal.view_notificationevent`; QRIS image permissions alone do not grant global event access.
+- `NEEDS_REVIEW` means unverified. Amounts that have not been parsed are shown as unknown, not zero. Simulations are clearly labeled as tests, with fictional amounts.
+- Event text is escaped, access is checked server-side, and responses use `Cache-Control: private, no-store`. Access revocation takes effect on the next request.
 
-## Pemeriksaan
+This history does not retrieve old DANA transactions or calculate confirmed revenue. Importing older history requires an authorized report/export or an official integration available to the merchant account. Do not combine imported records and notification events as confirmed transactions without reliable provider identifiers for reconciliation.
 
-Aktifkan virtual environment dan environment lokal di atas, lalu:
+### Test the web pages without a phone or WhatsApp
+
+With the virtual environment and local Django environment active, apply migrations if needed and list available QRIS IDs:
+
+```bash
+python manage.py migrate
+python manage.py shell -c 'from portal.models import QRCode; print(list(QRCode.objects.filter(is_active=True).values("id", "merchant_name")))'
+```
+
+Replace `1` with an active QRIS ID, then create a fictional test event:
+
+```bash
+python manage.py simulate_qris_notification --qris-id 1 --amount 1000
+```
+
+The command stores a `SIMULATION` event and a `PENDING` outbox entry; **it does not send a message or perform a payment**. Open Notifications and History as an authorized user. No listener device, APK, Docker, or LAN certificate is required for this web-only test.
+
+Optional: process one outbox entry without connecting to WhatsApp:
+
+```bash
+python manage.py dispatch_whatsapp
+```
+
+The default worker marks the entry `MOCKED`, with no network request or API key required. A `MOCKED` entry is never sent automatically when live mode is later enabled. Create a new simulation if a future live test is needed. Review event and delivery records in `/admin/`; the admin forms do not allow changing them into successful payments.
+
+## Register the Android device
+
+Add a **Listener device** in `/admin/`:
+
+| Field | Value |
+|---|---|
+| Device ID | An administrator-chosen unique label, such as `android-01`; not an IMEI, phone number, or Android hardware ID. |
+| QR code | The merchant QRIS whose payments are actually received by the account on this phone. |
+| Package name | The verified Android package of the merchant application receiving notifications. `id.dana` is an example, not a value to assume without checking. |
+| Is active | Enable when the device configuration is ready; disable it to revoke ingestion access. |
+| Created at | Filled automatically after saving. |
+
+The device ID, QRIS mapping, and package become read-only after creation. To remap a device, deactivate the old record and create a new device ID. Viewing a QRIS image does not grant permission to register devices.
+
+Generate a unique device secret without printing its value:
+
+```bash
+export INGEST_DEVICE_SECRETS="$(python -c 'import json,secrets; print(json.dumps({"android-01": secrets.token_urlsafe(48)}))')"
+```
+
+The environment variable is a JSON mapping from device ID to secret, with at least 32 characters per secret. Secrets must be distinct between devices. Securely provision the matching value into the listener yourself; never send it to chat or commit it. Keep the secret stable across server restarts. It is unrelated to your web login, DANA PIN, password, or OTP.
+
+## Connect the phone and laptop on the same Wi-Fi
+
+`127.0.0.1` on the phone refers to the phone, not the laptop. Use a private laptop address reachable from the Wi-Fi network. On Windows/WSL, check the Windows Wi-Fi adapter's IPv4 address with `ipconfig`; the WSL virtual subnet address is often not directly reachable from the phone. Replace `192.168.1.20` below with your actual address.
+
+1. From the active Django environment, generate test certificates:
+   ```bash
+   python manage.py init_listener_tls --ip 192.168.1.20
+   ```
+   OpenSSL creates a private `.local-tls/` directory with a local CA, server certificate with the selected IP as a SAN, and private keys. Certificates last 30 days. The command does not open ports, change firewall rules, or overwrite an existing directory.
+2. Copy **only `.local-tls/ca.crt`** privately to the phone. Compare the CA SHA-256 fingerprint printed by the command with the fingerprint shown during import in the APK. Never share `.key` files, the entire directory, or device secrets.
+3. Start the separate HTTPS ingestion server:
+   ```bash
+   export DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.20
+   # Set the same stable INGEST_DEVICE_SECRETS mapping used to provision the phone.
+   python manage.py run_listener_https --bind 0.0.0.0 --port 8443 --cert .local-tls/server.crt --key .local-tls/server.key
+   ```
+4. Configure the APK with `https://192.168.1.20:8443`, the registered device ID and package, and the matching secret. Import `ca.crt`, compare its fingerprint, save the configuration, grant notification access yourself, and start the listener.
+5. Keep the web server on `127.0.0.1:8000` in a separate terminal. Both processes must use the same database and consistent Django/device-secret configuration. View events on the laptop's web portal.
+
+**The HTTPS server is for local testing only.** It serves only `/api/v1/ingest/notifications`; admin, login, QRIS, Notifications, and History paths return 404 on port 8443. Do not use this standard-library test server for production or expose `runserver` to the internet. Certificate hostname verification remains enabled; installing a CA globally on Android or disabling TLS checks is unnecessary.
+
+**Windows/WSL networking:** sharing Wi-Fi does not guarantee that WSL ports are reachable. Mirrored networking or Windows forwarding may be required. Review WSL and firewall settings with the operator; no command here changes `netsh portproxy`, Windows Firewall, router configuration, or WAN exposure. If the operator explicitly opens access, restrict it to the private network profile, TCP port 8443, and the trusted phone IP/subnet. Never include admin or WAHA ports. Router client isolation can also prevent connectivity.
+
+If the IP or endpoint changes, stop the listener and resolve its queue first. Prepare new certificates deliberately and import the new CA for the new endpoint; do not overwrite old keys silently. No public tunnel or VPS is needed for this stage.
+
+## Notification ingestion API
+
+`POST /api/v1/ingest/notifications` has **no trailing slash** and requires HTTPS, even with `DJANGO_DEBUG=1`.
+
+Required headers:
+
+```text
+Content-Type: application/json
+X-Device-Id: android-01
+X-Timestamp: <Unix seconds at request time>
+X-Nonce: <new lowercase UUID v4 for each request>
+X-Signature: sha256=<lowercase HMAC-SHA256 hexadecimal digest>
+```
+
+Sign the exact bytes of `timestamp + "." + nonce + "." + raw_body` using the device secret. The device ID selects its secret; devices must not share secrets. Only these five JSON fields are accepted; this example is fictional:
+
+```json
+{
+  "event_id": "8d31dfd8-fb48-489c-9056-2d4b3ba0b10f",
+  "package_name": "id.dana",
+  "posted_at": "2026-12-28T10:00:00+07:00",
+  "title": "TEST merchant notification",
+  "text": "Fictional test data, not a verified DANA notification format."
+}
+```
+
+The event UUID and payload remain unchanged across retries. Every request uses a fresh timestamp, nonce, and signature. `posted_at` remains the notification's timestamp.
+
+Validation includes active device/QRIS mapping, package allowlisting, a 60-second request clock window, replay protection, a 16 KiB body limit, a 256-character title limit, a 2,048-character text limit, timezone-aware notification timestamps, and strict field types. The server determines the merchant from the device record; clients cannot supply a QRIS ID, amount, or WhatsApp destination.
+
+| Response | Meaning |
+|---|---|
+| `202` | A new event was stored as `NEEDS_REVIEW`, with `queued: false`. |
+| `200` | An identical event already exists; `duplicate: true`, without creating another event. |
+| `400` / `413` / `415` | Invalid payload, oversized body, or unsupported content type. |
+| `401` | Authentication, clock-window, device-access, or replay validation failed. |
+| `403` | HTTPS is missing or the package is not allowed. |
+| `409` | The event ID already exists with different content. |
+| `422` | Sensitive-notification markers were detected. |
+| `503` | Storage is busy; retry the same event with a fresh nonce after `Retry-After: 2`. |
+
+Promo notifications or unknown formats are not assumed to be incoming payments. They remain review-only, with an unknown amount and no WhatsApp outbox entry. OTP/PIN/password marker filtering is an additional safeguard, not a guarantee that all sensitive information is detected. Filter the correct merchant source on the phone and agree on access and retention before collecting real notifications.
+
+Nonces are retained for five minutes and cleaned by the worker when it runs. Event deduplication lasts while the corresponding event record exists. Raw notifications may contain personal information; restrict access, protect backups, and use sanitized data for tests. The local server database has no additional application-level encryption.
+
+## Storage and access boundaries
+
+- `db.sqlite3`: accounts, sessions, QRIS assignments, registered devices, notification events, nonces, and delivery records.
+- `private_uploads/qris/`: randomly named images, with file mode `0600` and directory mode `0700`. There is no public `/media/` route.
+- Image previews use the authorized endpoint, not a raw storage URL. Unauthorized image IDs return 404.
+- Replacing or deleting a QRIS record does not automatically delete old image files. They remain private. Back up and verify database references before cleaning orphaned files; automatic deletion is intentionally avoided to prevent data loss on transaction failure.
+- `.local-tls/`, `.tools/`, virtual environments, build outputs, APKs, and signing keys are excluded from Git. Do not serve the repository root, database, or private directories through a web server.
+
+## Run checks
+
+With the virtual environment and local Django environment active:
 
 ```bash
 python manage.py check
@@ -62,132 +211,22 @@ python manage.py makemigrations --check --dry-run
 python manage.py test
 python -m compileall -q config portal manage.py
 python -m pip check
+node --check portal/static/portal/events.js
 ```
 
-Tes memakai database dan direktori unggahan sementara. Cakupan: akses portal, HMAC dan replay, deduplikasi, validasi event, antrean mock, payload WAHA, retry terbatas, status ambigu, serta ingress bersamaan. Semua koneksi WAHA pada tes diganti mock; tidak ada pembayaran atau pesan sungguhan. Repo belum memakai linter atau static typechecker.
+Tests use temporary databases/uploads and mock all WAHA connections. Coverage includes account/merchant isolation, event views and filters, HMAC/replay protection, concurrent ingestion, deduplication, outbox handling, uncertain delivery, and the ingress-only TLS boundary. No actual payments or WhatsApp messages are made. No Python linter or static type checker is configured. The Android workflow additionally runs the Java contract self-check, Android lint, build, and signature verification.
 
-## Sebelum deployment publik
+## Optional WAHA simulation connector — not enabled by the listener
 
-1. Set `DJANGO_DEBUG=0`, `DJANGO_SECRET_KEY` kuat dan tetap, serta `DJANGO_ALLOWED_HOSTS` berisi hostname eksplisit, dipisahkan koma. Tanpa secret atau allowed hosts, startup production ditolak. Jangan gunakan wildcard.
-2. Gunakan server WSGI production untuk `config.wsgi:application` di belakang reverse proxy HTTPS. `runserver` hanya untuk lokal. Pasang/pilih server WSGI ketika target deployment sudah ditentukan, bukan memakai development server untuk publik.
-3. **Wajib pasang rate limit** untuk percobaan login di `/login/` dan `/admin/login/` melalui proxy, misalnya batas per-IP dan penundaan/penolakan setelah percobaan berulang. Autentikasi Django bawaan tidak membatasi percobaan login. Jangan publikasikan aplikasi sebelum proteksi ini terpasang. Batasi akses panel admin ke VPN/IP tepercaya bila memungkinkan.
-4. Batasi request body di proxy sekitar 6 MB. Validasi aplikasi membatasi gambar 5 MB, tetapi pembatasan proxy diperlukan untuk menghentikan upload besar sebelum masuk worker.
-5. `DJANGO_TRUST_PROXY=1` hanya boleh dipakai jika backend tidak dapat diakses langsung dan proxy menghapus header `X-Forwarded-Proto` dari klien lalu menetapkan nilainya sendiri. Tanpa proxy tepercaya, biarkan variabel ini tidak disetel. Production mewajibkan HTTPS dan secure cookies.
-6. Jalankan `python manage.py collectstatic --noinput`; hanya `staticfiles/` boleh dilayani publik di `/static/`. **Jangan sajikan root proyek, `private_uploads/`, atau `db.sqlite3` melalui web server.**
-7. Jalankan `python manage.py check --deploy` dengan environment production. HSTS berlaku satu tahun pada host ini; `includeSubDomains` dan `preload` sengaja tidak aktif karena domain lain belum diketahui. Nilai risiko seluruh subdomain sebelum mengaktifkannya.
-8. Backup database dan unggahan secara konsisten; jaga izin file dan akses backup. SQLite dibatasi satu instance kecil, bukan deployment beberapa replica. Pindah PostgreSQL saat perlu penulisan bersamaan/skalabilitas dan tentukan retensi data sebelum menambah listener.
+**WhatsApp forwarding is deferred for the current local-web milestone.** The existing connector can send only explicitly generated simulation events; it does not forward captured merchant notifications.
 
-Tidak ada kredensial nyata, QRIS contoh, transaksi, atau nomor WhatsApp yang ditanam ke source code.
+WAHA is an unofficial WhatsApp integration. Sessions can disconnect and accounts may be restricted. Use a dedicated bot number and one authorized internal test group, not a primary number or broadcasts. Linking a bot account gives third-party software access to that WhatsApp session; perform QR linking yourself in the local dashboard. This linking QR is unrelated to a payment QRIS image.
 
-## APK dan Notifikasi/Riwayat lokal
+Docker Desktop must be running with **Settings → Resources → WSL Integration** enabled for your distribution. If Docker reports `The command 'docker' could not be found in this WSL 2 distro`, enable that integration before continuing; do not install a second daemon unnecessarily.
 
-Source dan petunjuk APK: [android-listener/README.md](android-listener/README.md). APK pengujian dipublikasikan terpisah sebagai asset GitHub prerelease setelah build lulus; bukan binary di history Git. Jangan menganggap file APK ada bila workflow masih berjalan/gagal. Minimal Android 8; uji fisik tetap diperlukan.
+`compose.yaml` pins `devlikeapro/waha:latest-2026.11.1` and its verified registry digest. A pin is not a security audit. The API/dashboard bind only to `127.0.0.1:3000`; session data uses a private Docker named volume. Protect the Docker host and its backups. Swagger is disabled, and API/dashboard authentication is required.
 
-Web:
-- `/notifications/`: 20 event terbaru milik merchant berizin; refresh manual atau opt-in tiap 15 detik saat tab terlihat. Detail terbuka/fokus membaca menunda pergantian daftar. Bukan notifikasi push OS/browser.
-- `/history/`: event sejak listener aktif, filter merchant, jenis, tanggal diterima Asia/Jakarta, pagination 25. Tidak menarik transaksi lama dari DANA atau menjumlahkan nominal sebagai pendapatan.
-- User biasa hanya melihat event QRIS aktif yang dipasangkan ke akun. Admin lintas merchant memerlukan status staff dan izin `view_notificationevent`; izin gambar QRIS tidak cukup. Pencabutan berlaku pada request berikutnya; data yang sudah dilihat tidak bisa ditarik dari ingatan/screenshot.
-- Event `NEEDS_REVIEW` berarti belum terverifikasi; nominal tidak diparse ditampilkan belum diketahui. Simulasi selalu TES. Teks tampil sebagai teks escaped, bukan HTML.
-
-### Hubungkan HP dan laptop pada satu Wi-Fi
-
-`127.0.0.1` pada HP adalah HP, bukan laptop. Pakai IP privat laptop yang dapat dijangkau dari Wi-Fi. Pada Windows/WSL, cari IPv4 adaptor Wi-Fi Windows melalui `ipconfig`; IP subnet WSL biasanya bukan alamat yang langsung dijangkau HP. Catat `IP_LAPTOP` yang benar, misalnya `192.168.1.20` (contoh, ganti sendiri).
-
-Dari virtual environment dan environment Django lokal yang aktif:
-
-```bash
-python manage.py init_listener_tls --ip 192.168.1.20
-```
-
-Command memakai OpenSSL lokal untuk membuat `.local-tls/` privat berisi CA/server sertifikat uji 30 hari, SAN IP yang dipilih, dan private key. Tidak membuka port/mengubah firewall. Folder yang sudah ada tidak ditimpa. Bandingkan SHA-256 CA yang dicetak command dengan aplikasi saat impor. Salin **hanya `ca.crt`** secara privat ke HP, jangan folder lengkap atau file `.key`. Jangan upload CA/key/secret ke release.
-
-Jalankan ingress terpisah dari web:
-
-```bash
-export DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.20
-# INGEST_DEVICE_SECRETS harus berisi secret tetap yang cocok dengan APK dan perangkat admin.
-python manage.py run_listener_https --bind 0.0.0.0 --port 8443 --cert .local-tls/server.crt --key .local-tls/server.key
-```
-
-Server ini **khusus uji**, hanya path `/api/v1/ingest/notifications` dilayani. `/admin/`, login, QRIS, Notifikasi/Riwayat pada port 8443 selalu 404. Buka web/admin tetap dari `http://127.0.0.1:8000` di laptop memakai `runserver` terpisah; kedua proses harus memakai database dan mapping secret konsisten. Jangan memakai server stdlib uji untuk production.
-
-Di APK: `https://192.168.1.20:8443`, device ID yang didaftarkan admin, package sumber yang sudah diverifikasi, serta secret yang sama. Impor `ca.crt`, cocokkan fingerprint, simpan, beri izin notifikasi sendiri, lalu mulai. Tidak perlu memasang CA ke trust global Android dan jangan mematikan verifikasi TLS. Alamat server pada sertifikat harus sama dengan URL APK.
-
-**Windows/WSL:** satu Wi-Fi belum menjamin port WSL tersedia. Mirrored networking atau forwarding Windows mungkin diperlukan tergantung pengaturan WSL. Jika port tidak terjangkau, periksa dokumentasi WSL dan firewall bersama operator. Jangan otomatis mengubah `netsh portproxy`, firewall, router, atau membuka port WAN. Jika operator membuka akses, batasi ke profil jaringan privat, port TCP 8443, dan IP HP/subnet Wi-Fi yang dipercaya; panel admin/WAHA tidak ikut dibuka. Client isolation pada router dapat memblokir HP ke laptop. Laptop dan dua proses backend harus hidup.
-
-Untuk ganti IP/sertifikat: hentikan listener, selesaikan antrean sebelum perubahan endpoint, siapkan CA baru secara sadar, lalu impor ulang untuk alamat baru. Jangan menimpa kunci uji lama diam-diam. Tidak ada VPS/tunnel publik pada tahap ini.
-
-## Uji notifikasi tanpa WhatsApp
-
-Jalankan dari virtual environment dan environment Django lokal yang sama. Terapkan migrasi baru setelah backup jika database sudah berisi data penting:
-
-```bash
-python manage.py migrate
-python manage.py shell -c 'from portal.models import QRCode; print(list(QRCode.objects.filter(is_active=True).values("id", "merchant_name")))'
-```
-
-Pilih ID QRIS yang sudah lu daftarkan. Contoh berikut memakai ID `1`; ganti sesuai hasil di atas:
-
-```bash
-python manage.py simulate_qris_notification --qris-id 1 --amount 1000
-python manage.py dispatch_whatsapp
-```
-
-Hasil pertama `TES SIMULASI ... belum dikirim`. Worker default memindahkan satu outbox `PENDING` menjadi `MOCKED`, tanpa API key, nomor bot, container, atau jaringan. Lihat **Notification events** dan **WhatsApp deliveries** di `/admin/`. Log hanya dapat dilihat admin berizin, tidak dapat diubah menjadi pembayaran sukses lewat form admin. Satu pemanggilan worker memproses maksimal satu event; `--loop` memeriksa setiap 5 detik. Jangan menjalankan lebih dari satu worker pada percobaan SQLite.
-
-`MOCKED` bukan `SENT` dan tidak dikirim ulang saat mode live diaktifkan. Buat simulasi baru jika nanti perlu uji ke grup sungguhan. Notifikasi ingress yang belum terverifikasi tidak membuat outbox.
-
-## Kontrak ingress untuk listener berikutnya
-
-Daftarkan **Listener device** melalui admin: `device_id` unik, QRIS yang benar, package aplikasi merchant yang dikonfirmasi pada HP, dan status aktif. Kolom identitas/mapping terkunci setelah disimpan; untuk menggantinya, nonaktifkan perangkat lama dan daftarkan ID baru. Package `id.dana` pada contoh ini harus dikonfirmasi pada HP, bukan diasumsikan dari aplikasi pembeli.
-
-Buat secret unik per perangkat, lalu simpan pada environment backend dan konfigurasi privat listener, bukan di kode/gambar QRIS/password user. Contoh membuat secret tanpa mencetak nilainya:
-
-```bash
-export INGEST_DEVICE_SECRETS="$(python -c 'import json,secrets; print(json.dumps({"android-01": secrets.token_urlsafe(48)}))')"
-```
-
-Mapping JSON berbentuk `{ "device_id": "secret-kuat-unik" }`, minimal 32 karakter per secret. Buat secret tetap untuk perangkat nyata; jangan generate ulang tiap server restart. Aplikasi tidak membaca `.env` otomatis. Jangan kirim secret, token, OTP, cookie, atau QR penautan akun ke chat/Git/log.
-
-`POST /api/v1/ingest/notifications` **tanpa slash penutup**, wajib HTTPS; HTTP ditolak meski `DEBUG=1`.
-
-Headers:
-
-```text
-Content-Type: application/json
-X-Device-Id: android-01
-X-Timestamp: <Unix seconds saat request>
-X-Nonce: <UUID v4 baru tiap request>
-X-Signature: sha256=<HMAC-SHA256 hex lowercase>
-```
-
-Signature atas byte persis `timestamp + "." + nonce + "." + raw_body`, kunci secret perangkat. `X-Device-Id` memilih secret; perangkat lain tidak boleh berbagi secret. Body hanya menerima lima field berikut (contoh fiktif):
-
-```json
-{
-  "event_id": "8d31dfd8-fb48-489c-9056-2d4b3ba0b10f",
-  "package_name": "id.dana",
-  "posted_at": "2026-12-28T10:00:00+07:00",
-  "title": "TES notifikasi merchant",
-  "text": "Data fiktif untuk pengujian, bukan format DANA terverifikasi."
-}
-```
-
-UUID event disimpan listener dan tetap saat retry. Timestamp/nonce/signature request harus baru; tanggal `posted_at` tetap waktu notifikasi. Backend menolak request kedaluwarsa lebih dari 60 detik, nonce berulang, body lebih dari 16 KiB, judul lebih dari 256 karakter, teks lebih dari 2048 karakter, serta field tambahan seperti QRIS/nominal/tujuan WA. QRIS berasal dari mapping perangkat server. Event ID sama dengan isi berbeda menghasilkan `409`. SQLite sibuk menghasilkan `503`, `Retry-After: 2`; ulangi event yang sama dengan nonce baru.
-
-Respons event baru `202`, retry event identik `200` dengan `duplicate: true`. Keduanya `status: NEEDS_REVIEW`, `queued: false`, nominal kosong. **Promo/format belum dikenal tetap perlu review, bukan diasumsikan pembayaran masuk.** Teks dengan penanda OTP/PIN/password ditolak sebagai perlindungan tambahan; regex ini bukan jaminan penyaringan semua data sensitif. Listener kelak harus menyaring sumber/channel dan tidak mengirim OTP sejak HP. Jangan kumpulkan notifikasi sebelum izin, retensi, dan contoh format DANA disepakati.
-
-Nonce disimpan lima menit dan dibersihkan worker. Event deduplikasi dipertahankan selama data event ada. Log mentah dapat memuat data pribadi: batasi admin, lindungi backup, gunakan data tersamarkan selama uji. Tidak ada enkripsi database tambahan pada tahap lokal ini.
-
-## WAHA di laptop: konfigurasi, belum kirim otomatis
-
-WAHA merupakan jalur WhatsApp tidak resmi. Sesi bisa terputus dan akun bisa dibatasi. Gunakan nomor bot khusus dan satu grup tes berizin, bukan nomor utama atau broadcast. Menjalankan sesi menautkan akun WhatsApp ke software pihak ketiga; penautan dilakukan sendiri melalui QR di browser lokal.
-
-Perintah Docker perlu Docker Desktop berjalan dengan **Settings → Resources → WSL Integration** aktif untuk distro ini. Jika muncul `The command 'docker' could not be found in this WSL 2 distro`, aktifkan integrasi tersebut sendiri sebelum melanjutkan; tidak perlu memasang daemon kedua di WSL.
-
-`compose.yaml` dipin ke image resmi `devlikeapro/waha:latest-2026.11.1` dan digest yang diverifikasi pada Docker Hub. Image pihak ketiga tetap perlu ditinjau dan diperbarui; pin bukan jaminan audit keamanan. API/dashboard hanya terikat `127.0.0.1:3000`. Sesi tersimpan dalam Docker named volume privat, bukan source code; lindungi Docker host dan backup volume. Swagger dimatikan, dashboard dan API wajib autentikasi.
-
-Jika nomor khusus dan grup tes sudah siap, operator dapat menjalankan sendiri:
+When a dedicated bot and authorized test group are ready, an operator may run:
 
 ```bash
 export WAHA_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
@@ -195,45 +234,51 @@ export WAHA_DASHBOARD_PASSWORD="$(python -c 'import secrets; print(secrets.token
 docker compose up -d waha
 ```
 
-Simpan secret secara lokal dan tetap; restart shell tanpa secret lama akan kehilangan akses konfigurasi. Dashboard `http://127.0.0.1:3000/dashboard`, username `operator`; password dari environment, tidak ditanam ke repo. Buka dashboard dan isikan credential sendiri secara lokal. Buat/start sesi `default`, scan QR memakai akun bot, dan tambahkan bot ke satu grup tes. Gunakan daftar grup pada dashboard/API `GET /api/default/groups` untuk memperoleh group JID. Cek anggota PIC dan format nomor internasional.
+Keep these secrets stable and stored securely. Open `http://127.0.0.1:3000/dashboard`, sign in as `operator` using your configured password, create/start session `default`, link the bot, and add it to the test group. Obtain the group JID through the dashboard or `GET /api/default/groups`, and verify the single PIC's international-format number.
 
-Set konfigurasi di shell worker (placeholder di bawah wajib diganti lokal):
+Set the worker environment locally; replace the placeholders:
 
 ```bash
 export WAHA_BASE_URL=http://127.0.0.1:3000
 export WAHA_SESSION=default
 export WAHA_GROUP_JID='<group-id>@g.us'
-export WAHA_PIC_JID='<nomor-PIC-format-internasional>@c.us'
+export WAHA_PIC_JID='<international-PIC-number>@c.us'
 ```
 
-Mode live hanya menerima HTTPS untuk sender remote; HTTP hanya loopback. API key dikirim sebagai header `X-Api-Key`, bukan URL. Kontrak WAHA: `POST /api/sendText`, `session`, `chatId`, `text`, satu `mentions`, dan `linkPreview: false`. Target berasal dari konfigurasi operator, bukan payload Android.
+The connector requires HTTPS for a remote sender; HTTP is allowed only on loopback. It sends `X-Api-Key` as a header, never in the URL. The server-controlled payload uses `POST /api/sendText`, `session`, `chatId`, `text`, one `mentions` entry, and `linkPreview: false`. Android requests cannot choose recipients or sender URLs.
 
-Setelah izin grup tes jelas dan operator siap mengirim **satu pesan TES nyata**:
+**The following commands send one real TEST message when the worker claims a pending simulation. Run them only after the group has authorized the test:**
 
 ```bash
 python manage.py simulate_qris_notification --qris-id 1 --amount 1000
 python manage.py dispatch_whatsapp --live --confirm-test-group
 ```
 
-Tanpa kedua flag tersebut, tidak ada pengiriman live. Pesan selalu diawali `[TES QRIS - SIMULASI]`, menyebut bukan pembayaran nyata, memakai ID merchant dan nominal fiktif; nama merchant bebas, raw notifikasi, dan nama pembayar tidak diteruskan. Mode live memproses satu job per pemanggilan; `--loop` mengulang sampai Ctrl+C. Jangan aktifkan loop jika belum memeriksa seluruh antrean simulasi yang masih `PENDING`.
+Without both live flags, the command makes no WhatsApp request. Messages start with `[TES QRIS - SIMULASI]`, state that they are not real payments, and contain a merchant ID and fictional amount. Arbitrary merchant names, raw notification text, and payer names are not forwarded.
 
-Status pengiriman:
-- `PENDING`: belum dikirim atau koneksi pasti gagal sebelum request terkirim; maksimal 3 percobaan, jeda 10 lalu 20 detik.
-- `MOCKED`: simulasi lokal tanpa jaringan, tidak akan dikirim live.
-- `SENDING`: worker sudah mengklaim job. Request tidak dijalankan ulang oleh worker lain.
-- `SENT`: WAHA mengembalikan ID pesan; bukan bukti pesan dibaca, bukan bukti pembayaran.
-- `FAILED`: ditolak sender, batas retry, QRIS nonaktif, atau target berubah saat retry.
-- `UNKNOWN`: timeout/hasil ambigu setelah request atau worker berhenti setelah klaim lebih dari 120 detik. Periksa grup/sender manual; **tidak otomatis retry** karena pesan mungkin sudah terkirim.
+Each invocation handles at most one outbox entry. `--loop` checks every five seconds until interrupted. Review every `PENDING` simulation before enabling a live loop, and run only one worker with SQLite.
 
-Jangan ubah target untuk mengirim ulang job yang pernah dicoba. Tidak ada jaminan exactly-once dari API WhatsApp. Worker tidak membocorkan respons mentah/secret ke pesan kesalahan.
+| Delivery status | Meaning |
+|---|---|
+| `PENDING` | Waiting, or connection failed before request transmission. At most three attempts, with 10- then 20-second delays. |
+| `MOCKED` | Local simulation; no message sent and no later automatic live send. |
+| `SENDING` | A worker has claimed the entry. |
+| `SENT` | WAHA returned a message ID; not proof of reading or payment. |
+| `FAILED` | Rejection, retry limit, inactive QRIS, or destination changed between attempts. |
+| `UNKNOWN` | Ambiguous send result or a claim interrupted for over 120 seconds. Check the group/sender manually; no automatic retry. |
 
-Dokumentasi kontrak: [send messages](https://waha.devlike.pro/docs/how-to/send-messages/), [security](https://waha.devlike.pro/docs/how-to/security/), [groups](https://waha.devlike.pro/docs/how-to/groups/).
+Do not change destinations to resend previously attempted entries. There is no exactly-once WhatsApp delivery guarantee. Errors do not expose raw provider responses or secrets.
 
-## Agar notifikasi DANA benar-benar masuk WA
+WAHA documentation: [Messages](https://waha.devlike.pro/docs/how-to/send-messages/), [Security](https://waha.devlike.pro/docs/how-to/security/), [Groups](https://waha.devlike.pro/docs/how-to/groups/).
 
-1. Verifikasi QRIS tersebut benar-benar dibayar ke merchant DANA Bisnis yang terpasang di HP dan notifikasinya aktif. Hak akses QRIS web tidak membuktikan kepemilikan akun merchant.
-2. Siapkan nomor bot dan grup tes. Test sender menggunakan simulasi di atas, bukan menganggap scan QRIS menghasilkan event.
-3. Berikan contoh judul/teks notifikasi pembayaran yang sudah disamarkan; konfirmasi package aktual. Parser nyata belum aktif sampai format masuk, promo, dan transfer keluar dapat dibedakan.
-4. Gunakan project/APK pada `android-listener/` dengan izin `NotificationListenerService`, allowlist sumber, ID event stabil, dan antrean lokal. Build dilakukan di GitHub Actions, bukan memasang SDK di laptop. Pengujian HP fisik dan parser pembayaran tetap langkah terpisah.
-5. Sediakan akses **HTTPS tepercaya** dari Android ke ingress laptop, dibatasi firewall/route ingress saja, tanpa mempublikasikan panel admin/WAHA. `127.0.0.1` pada HP menunjuk HP, bukan laptop. Jangan mematikan validasi sertifikat atau expose `runserver` ke internet.
-6. Tes pada HP dan grup berizin. Laptop, koneksi, dan worker harus hidup; pindah ke VPS dan PostgreSQL sebelum operasional berkelanjutan. Tetap label notifikasi OS sebagai belum terverifikasi; jangan auto-fulfill pesanan berdasar sinyal ini.
+## Before public deployment
+
+1. Set `DJANGO_DEBUG=0`, a strong stable `DJANGO_SECRET_KEY`, and explicit comma-separated `DJANGO_ALLOWED_HOSTS`. Production startup rejects a missing secret or missing/wildcard host configuration.
+2. Use a production WSGI server for `config.wsgi:application` behind an HTTPS reverse proxy. Both `runserver` and `run_listener_https` are development/test servers, not production entry points.
+3. **Install login rate limiting** for `/login/` and `/admin/login/`. Built-in Django authentication does not limit attempts. Do not publish the service without this protection; restrict admin access to trusted IPs or a VPN where possible.
+4. Limit image request bodies at the proxy to about 6 MB and the notification ingress to 16 KiB. Application validation alone does not stop oversized uploads before they reach a worker.
+5. Enable `DJANGO_TRUST_PROXY=1` only when the backend is unreachable directly and a trusted proxy strips client-supplied `X-Forwarded-Proto` before setting it. Otherwise leave it unset. Production enforces HTTPS and secure cookies.
+6. Run `python manage.py collectstatic --noinput`; only `staticfiles/` should be publicly served at `/static/`. Never publish `private_uploads/`, `.local-tls/`, `.tools/`, or `db.sqlite3`.
+7. Run `python manage.py check --deploy` with production settings. HSTS lasts one year on the configured host. `includeSubDomains` and `preload` remain off until every relevant domain is confirmed HTTPS-only.
+8. Back up the database and uploaded files consistently and protect backups. SQLite is for one small instance, not multiple replicas or parallel workers. Plan PostgreSQL, notification retention, TLS, and operational monitoring before continuous operation.
+9. Verify the notification formats using sanitized examples before implementing real payment parsing. Prepare an authorized report/export or official integration for older transaction history. Do not bypass the provider application's private storage or use notification signals for automatic fulfillment.
